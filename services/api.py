@@ -1,7 +1,3 @@
-"""
-Модуль для роботи з API фільмів (OMDb або TMDB).
-Підтримує кешування та демо-режим.
-"""
 import time
 from typing import List, Dict, Any, Optional
 import requests
@@ -16,16 +12,13 @@ logger = get_logger()
 
 
 class MovieAPI:
-    """Клас для роботи з API фільмів."""
-    
+
     def __init__(self):
-        """Ініціалізує API клієнт."""
         self.db = Database()
         self.session = self._create_session()
         self.demo_data = self._load_demo_data()
-    
+
     def _create_session(self) -> requests.Session:
-        """Створює сесію з повторними спробами."""
         session = requests.Session()
         retry_strategy = Retry(
             total=config.MAX_RETRIES,
@@ -36,9 +29,8 @@ class MovieAPI:
         session.mount("http://", adapter)
         session.mount("https://", adapter)
         return session
-    
+
     def _load_demo_data(self) -> List[Dict[str, Any]]:
-        """Завантажує демо-дані для офлайн режиму."""
         return [
             {
                 "imdbID": "tt0111161",
@@ -141,166 +133,153 @@ class MovieAPI:
                 "imdbRating": "8.4"
             }
         ]
-    
+
     def search_movies(self, query: str) -> List[Dict[str, Any]]:
-        """
-        Шукає фільми за назвою.
-        Спочатку перевіряє локальний кеш, потім API.
-        """
         if not query or len(query.strip()) < 2:
             return []
-        
+
         query = query.strip()
-        
-        # Перевіряємо локальний кеш
+
+
         cached_results = self.db.search_movies_local(query)
         if cached_results and len(cached_results) >= 5:
             logger.info(f"Використано кеш для пошуку: {query}")
             return self._format_movies(cached_results)
-        
-        # Якщо демо-режим або API не налаштовано
+
+
         if config.DEMO_MODE or not config.is_api_configured():
             logger.info("Використовується демо-режим")
             return self._filter_demo_data(query)
-        
-        # Запит до API
+
+
         try:
             if config.API_PROVIDER == "omdb":
                 results = self._search_omdb(query)
             else:
                 results = self._search_tmdb(query)
-            
-            # Зберігаємо в кеш
+
+
             for movie in results:
                 self._save_movie_to_cache(movie)
-            
+
             return results
         except Exception as e:
             logger.error(f"Помилка пошуку фільмів: {e}")
-            # Повертаємо демо-дані або кеш
+
             if cached_results:
                 return self._format_movies(cached_results)
             return self._filter_demo_data(query)
-    
+
     def _search_omdb(self, query: str) -> List[Dict[str, Any]]:
-        """Шукає фільми через OMDb API."""
         url = config.OMDB_BASE_URL
         params = {
             "apikey": config.OMDB_API_KEY,
             "s": query,
             "type": "movie"
         }
-        
+
         response = self.session.get(url, params=params, timeout=config.REQUEST_TIMEOUT)
         response.raise_for_status()
         data = response.json()
-        
+
         if data.get("Response") == "False":
             logger.warning(f"OMDb API помилка: {data.get('Error')}")
             return []
-        
+
         movies = data.get("Search", [])
         results = []
-        
-        # Отримуємо деталі для кожного фільму
-        for movie in movies[:10]:  # Обмежуємо до 10 результатів
+
+
+        for movie in movies[:10]:
             try:
                 details = self.get_movie_details(movie.get("imdbID"))
                 if details:
                     results.append(details)
             except Exception as e:
                 logger.warning(f"Помилка отримання деталей для {movie.get('imdbID')}: {e}")
-                # Додаємо базову інформацію
+
                 results.append(self._format_omdb_movie(movie))
-        
+
         return results
-    
+
     def _search_tmdb(self, query: str) -> List[Dict[str, Any]]:
-        """Шукає фільми через TMDB API."""
         url = f"{config.TMDB_BASE_URL}search/movie"
         params = {
             "api_key": config.TMDB_API_KEY,
             "query": query,
             "language": "en-US"
         }
-        
+
         response = self.session.get(url, params=params, timeout=config.REQUEST_TIMEOUT)
         response.raise_for_status()
         data = response.json()
-        
+
         results = []
         for movie in data.get("results", [])[:10]:
             results.append(self._format_tmdb_movie(movie))
-        
+
         return results
-    
+
     def get_movie_details(self, api_id: str) -> Optional[Dict[str, Any]]:
-        """
-        Отримує детальну інформацію про фільм.
-        Спочатку перевіряє кеш, потім API.
-        """
-        # Перевіряємо кеш
+
         cached = self.db.get_movie(api_id)
         if cached:
             logger.debug(f"Використано кеш для фільму: {api_id}")
             return self._format_cached_movie(cached)
-        
-        # Якщо демо-режим
+
+
         if config.DEMO_MODE or not config.is_api_configured():
             for movie in self.demo_data:
                 if movie.get("imdbID") == api_id:
                     return self._format_omdb_movie(movie)
             return None
-        
-        # Запит до API
+
+
         try:
             if config.API_PROVIDER == "omdb":
                 movie = self._get_omdb_details(api_id)
             else:
                 movie = self._get_tmdb_details(api_id)
-            
+
             if movie:
                 self._save_movie_to_cache(movie)
-            
+
             return movie
         except Exception as e:
             logger.error(f"Помилка отримання деталей фільму: {e}")
             return None
-    
+
     def _get_omdb_details(self, imdb_id: str) -> Optional[Dict[str, Any]]:
-        """Отримує деталі фільму через OMDb API."""
         url = config.OMDB_BASE_URL
         params = {
             "apikey": config.OMDB_API_KEY,
             "i": imdb_id,
             "plot": "full"
         }
-        
+
         response = self.session.get(url, params=params, timeout=config.REQUEST_TIMEOUT)
         response.raise_for_status()
         data = response.json()
-        
+
         if data.get("Response") == "False":
             return None
-        
+
         return self._format_omdb_movie(data)
-    
+
     def _get_tmdb_details(self, movie_id: str) -> Optional[Dict[str, Any]]:
-        """Отримує деталі фільму через TMDB API."""
         url = f"{config.TMDB_BASE_URL}movie/{movie_id}"
         params = {
             "api_key": config.TMDB_API_KEY,
             "language": "en-US"
         }
-        
+
         response = self.session.get(url, params=params, timeout=config.REQUEST_TIMEOUT)
         response.raise_for_status()
         data = response.json()
-        
+
         return self._format_tmdb_movie(data)
-    
+
     def _format_omdb_movie(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Форматує дані фільму з OMDb API."""
         return {
             "api_id": data.get("imdbID", ""),
             "title": data.get("Title", ""),
@@ -311,14 +290,13 @@ class MovieAPI:
             "runtime": data.get("Runtime", ""),
             "imdb_rating": data.get("imdbRating", ""),
         }
-    
+
     def _format_tmdb_movie(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Форматує дані фільму з TMDB API."""
         poster_path = data.get("poster_path", "")
         poster_url = f"https://image.tmdb.org/t/p/w500{poster_path}" if poster_path else ""
-        
+
         genres = ", ".join([g.get("name", "") for g in data.get("genres", [])])
-        
+
         return {
             "api_id": str(data.get("id", "")),
             "title": data.get("title", ""),
@@ -329,9 +307,8 @@ class MovieAPI:
             "runtime": f"{data.get('runtime', 0)} min" if data.get("runtime") else "",
             "imdb_rating": str(data.get("vote_average", "")),
         }
-    
+
     def _format_cached_movie(self, cached: Dict[str, Any]) -> Dict[str, Any]:
-        """Форматує дані фільму з кешу."""
         return {
             "api_id": cached.get("api_id", ""),
             "title": cached.get("title", ""),
@@ -342,13 +319,11 @@ class MovieAPI:
             "runtime": cached.get("runtime", ""),
             "imdb_rating": cached.get("imdb_rating", ""),
         }
-    
+
     def _format_movies(self, movies: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Форматує список фільмів."""
         return [self._format_cached_movie(m) for m in movies]
-    
+
     def _filter_demo_data(self, query: str) -> List[Dict[str, Any]]:
-        """Фільтрує демо-дані за запитом."""
         query_lower = query.lower()
         filtered = [
             self._format_omdb_movie(movie)
@@ -356,9 +331,8 @@ class MovieAPI:
             if query_lower in movie.get("Title", "").lower()
         ]
         return filtered
-    
+
     def _save_movie_to_cache(self, movie: Dict[str, Any]) -> None:
-        """Зберігає фільм у кеш."""
         try:
             self.db.save_movie(movie)
         except Exception as e:

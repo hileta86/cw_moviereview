@@ -1,13 +1,9 @@
-"""
-Модель фільму.
-"""
 from typing import Optional, Dict, Any
 from dataclasses import dataclass
 
 
 @dataclass
 class Movie:
-    """Модель фільму."""
     api_id: str
     title: str
     year: Optional[str] = None
@@ -16,10 +12,9 @@ class Movie:
     genres: Optional[str] = None
     runtime: Optional[str] = None
     imdb_rating: Optional[str] = None
-    
+
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'Movie':
-        """Створює об'єкт Movie зі словника."""
         return cls(
             api_id=data.get("api_id", ""),
             title=data.get("title", ""),
@@ -30,9 +25,8 @@ class Movie:
             runtime=data.get("runtime"),
             imdb_rating=data.get("imdb_rating")
         )
-    
+
     def to_dict(self) -> Dict[str, Any]:
-        """Конвертує об'єкт у словник."""
         return {
             "api_id": self.api_id,
             "title": self.title,

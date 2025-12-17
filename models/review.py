@@ -1,6 +1,3 @@
-"""
-Модель рецензії.
-"""
 from typing import Optional, Dict, Any
 from dataclasses import dataclass
 from datetime import datetime
@@ -8,7 +5,6 @@ from datetime import datetime
 
 @dataclass
 class Review:
-    """Модель рецензії користувача."""
     api_id: str
     rating: int
     title: str
@@ -19,10 +15,9 @@ class Review:
     movie_title: Optional[str] = None
     movie_year: Optional[str] = None
     movie_poster: Optional[str] = None
-    
+
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'Review':
-        """Створює об'єкт Review зі словника."""
         return cls(
             id=data.get("id"),
             api_id=data.get("api_id", ""),
@@ -35,9 +30,8 @@ class Review:
             movie_year=data.get("movie_year"),
             movie_poster=data.get("movie_poster")
         )
-    
+
     def to_dict(self) -> Dict[str, Any]:
-        """Конвертує об'єкт у словник."""
         return {
             "id": self.id,
             "api_id": self.api_id,
@@ -50,9 +44,8 @@ class Review:
             "movie_year": self.movie_year,
             "movie_poster": self.movie_poster
         }
-    
+
     def get_formatted_date(self) -> str:
-        """Повертає відформатовану дату створення."""
         if not self.created_at:
             return ""
         try:
